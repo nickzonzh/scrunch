@@ -121,6 +121,11 @@ public sealed partial class ProductWindow : Window
         AppWindow.Closing += (_, e) =>
         {
             if (_quitting) return;
+            if (!_tray.Registered)
+            {
+                e.Cancel = !PrepareQuit();
+                return;
+            }
             e.Cancel = true;
             HideShell();
         };
