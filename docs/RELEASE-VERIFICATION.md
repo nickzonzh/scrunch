@@ -1,7 +1,7 @@
 # Scrunch 0.1.0 release verification
 
 Tested on 22 September 2026, Windows 10 x64 build 19045, NVIDIA RTX 3060 Ti.
-The repository remains private; no release has been published.
+Version 0.1.0 was published on 5 October 2026 as an unsigned early-preview prerelease.
 
 ## Native acceptance, 5 October 2026
 

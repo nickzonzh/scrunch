@@ -4,7 +4,7 @@
 
 Scrunch remains an unpackaged WinUI 3 application. Both .NET and Windows App SDK
 are self-contained; no shared runtime or MSIX registration is required. Authenticode
-signing is optional and described under [Signing](#signing). Release trims partially and disables ReadyToRun and single-file bundling;
+signing is optional and described under [Signing](#signing). Release trims partially, enables ReadyToRun and disables single-file bundling;
 Debug is untrimmed and keeps reflection for the diagnostics writers. Release uses
 the WinUI/DWrite SDK component packages rather than the full umbrella runtime.
 See [package size](PACKAGE-SIZE.md) for measured savings and startup tradeoffs.

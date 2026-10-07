@@ -97,7 +97,7 @@
 
   <!-- Publish Properties -->
   <PropertyGroup>
-    <!-- No ReadyToRun: it duplicates managed IL as native code (docs/PACKAGE-SIZE.md). -->
+    <!-- ReadyToRun defaults off; Release enables it after trimming (docs/PACKAGE-SIZE.md). -->
     <PublishReadyToRun>False</PublishReadyToRun>
     <!-- The CsWinRT optimizer generates WinRT vtables at build time for every class
          that crosses the ABI; those classes must be partial (CsWinRT1028). -->
