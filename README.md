@@ -38,7 +38,8 @@ disable Windows security features to install Scrunch.
 - A menu discard crumples the paper. **Ctrl+Shift+Delete** discards immediately.
 - **Ctrl+Shift+Z** or **Undo last discard** restores the latest discarded note.
 - Click the tray icon to open Scrunch; right-click for New note, Show notes,
-  Undo, Settings and Quit. Closing the shell keeps notes and the shortcut active.
+  Undo, Settings and Quit. Closing the shell keeps notes and the shortcut active
+  when the tray icon is available.
 - In Settings, **Start Scrunch when I sign in** is off until you enable it.
   Sign-in restores notes with the shell hidden.
 - Settings → **Note text** lets you choose Drawably Pen or Inter and a font size
