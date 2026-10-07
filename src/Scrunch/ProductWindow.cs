@@ -24,6 +24,7 @@ public sealed partial class ProductWindow : Window
     private long _trayDismissedAt = long.MinValue;
     private bool _started;
     private bool _quitting;
+    private bool _saveFailed;
     private bool _fitQueued;
     private readonly Grid _caption = new() { Height = 32, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     private readonly Windows.UI.ViewManagement.AccessibilitySettings _accessibility = new();
@@ -421,9 +422,16 @@ public sealed partial class ProductWindow : Window
     // The session composes the message; the shell only decides where it lands.
     private void Surface(string? error)
     {
-        if (error == null) return;
+        if (error == null)
+        {
+            // An empty Undo also reports no error, but does not retry a failed save.
+            if (!_session.Dirty) _saveFailed = false;
+            return;
+        }
+        bool raiseShell = !_saveFailed;
+        _saveFailed = true;
         Notice(error, InfoBarSeverity.Error);
-        ShowShell(fromTray: false);
+        if (raiseShell) ShowShell(fromTray: false);
     }
 
     private bool CaptureAndSave()
