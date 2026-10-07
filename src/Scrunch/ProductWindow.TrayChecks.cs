@@ -97,6 +97,7 @@ public sealed partial class ProductWindow
             keybd_event(0x4e, 0, 2, 0); keybd_event(0x12, 0, 2, 0); keybd_event(0x11, 0, 2, 0);
             await Task.Delay(500);
             Check(_windows.Count == count + 1 && !AppWindow.IsVisible, "OS-delivered global hotkey creates a note with shell hidden");
+            await VerifySaveFailureAsync(Check, note);
             await Task.Delay(1000);
             using var process = Process.GetCurrentProcess();
             var cpu = process.TotalProcessorTime;
@@ -111,6 +112,59 @@ public sealed partial class ProductWindow
             new { passed = error == null, checks, error, idleCpuMs, idleSampleSeconds = 10, privateBytes, noteCount = _session.Document.Notes.Count },
             new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         Quit();
+    }
+
+    private async Task VerifySaveFailureAsync(Action<bool, string> check, NoteWindow note)
+    {
+        var discarded = CreateNote()!;
+        discarded.Discard();
+        await Task.Delay(700);
+        var path = Path.Combine(_session.DirectoryPath, "notes.json");
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            HideShell();
+            note.SetTestContent("Unsaved first edit", "mint", 300, 320);
+            await Task.Delay(700);
+            check(AppWindow.IsVisible && _notice.IsOpen && _session.Dirty,
+                "First background save failure raises the error shell and retains unsaved edits");
+            HideShell();
+            note.SetTestContent("Unsaved second edit", "mint", 300, 320);
+            await Task.Delay(700);
+            check(!AppWindow.IsVisible && _session.Dirty,
+                "Repeated background save failure leaves the shell hidden");
+            RouteTrayCommand(TrayCommand.Quit);
+            check(AppWindow.IsVisible && !_quitting, "Failed tray Quit raises the error again and keeps notes open");
+            RouteTrayCommand(TrayCommand.NewNote);
+            check(AppWindow.IsVisible, "Failed tray New note raises the error after hiding the shell");
+            RouteTrayCommand(TrayCommand.Undo);
+            check(AppWindow.IsVisible && discarded.Record.DeletedAt != null,
+                "Failed tray Undo raises the error and preserves the discard");
+            HideShell();
+            note.Discard();
+            check(AppWindow.IsVisible && note.Record.DeletedAt == null,
+                "Failed Discard raises the error and keeps the note");
+            HideShell();
+            note.FocusEditor();
+            keybd_event(0x11, 0, 0, 0); keybd_event(0x12, 0, 0, 0); keybd_event(0x4e, 0, 0, 0);
+            keybd_event(0x4e, 0, 2, 0); keybd_event(0x12, 0, 2, 0); keybd_event(0x11, 0, 2, 0);
+            await Task.Delay(500);
+            check(AppWindow.IsVisible, "Failed OS-delivered global hotkey raises the error again");
+            HideShell();
+            check(!PrepareQuit() && AppWindow.IsVisible && !_quitting,
+                "Failed PrepareQuit raises the error and leaves the session running");
+        }
+        note.SetTestContent("Recovered edit", "mint", 300, 320);
+        await Task.Delay(700);
+        check(!_session.Dirty, "Background save recovers after the file is unlocked");
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            HideShell();
+            note.SetTestContent("New failure after recovery", "mint", 300, 320);
+            await Task.Delay(700);
+            check(AppWindow.IsVisible && _session.Dirty, "A new background failure raises the shell after recovery");
+        }
+        UndoDiscard();
+        check(!_session.Dirty && discarded.Record.DeletedAt == null, "Recovery saves the pending text and restores Undo");
     }
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr SendMessageForTrayCheck(IntPtr hwnd, uint message, IntPtr w, IntPtr l);

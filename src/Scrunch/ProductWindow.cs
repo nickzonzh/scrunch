@@ -114,7 +114,7 @@ public sealed partial class ProductWindow : Window
         };
         _shell.Configure(_session.Document.Defaults, _hotkey.Registered);
         _shell.ConfigureTypography(_session.Document.Typography);
-        _save.Tick += (_, _) => { _save.Stop(); SaveNow(); RefreshCount(); };
+        _save.Tick += (_, _) => { _save.Stop(); SaveNow(raiseShell: !_saveFailed); RefreshCount(); };
         var retry = new Button { Content = "Try saving again" };
         retry.Click += (_, _) => { if (SaveNow()) _notice.IsOpen = false; };
         _notice.ActionButton = retry;
@@ -417,15 +417,15 @@ public sealed partial class ProductWindow : Window
         if (!_save.IsEnabled) _save.Start();
     }
 
-    private bool SaveNow()
+    private bool SaveNow(bool raiseShell = true)
     {
         bool saved = _session.TrySave(out var error);
-        Surface(error);
+        Surface(error, raiseShell);
         return saved;
     }
 
     // The session composes the message; the shell only decides where it lands.
-    private void Surface(string? error)
+    private void Surface(string? error, bool raiseShell = true)
     {
         if (error == null)
         {
@@ -433,7 +433,6 @@ public sealed partial class ProductWindow : Window
             if (!_session.Dirty) _saveFailed = false;
             return;
         }
-        bool raiseShell = !_saveFailed;
         _saveFailed = true;
         Notice(error, InfoBarSeverity.Error);
         if (raiseShell) ShowShell(fromTray: false);
