@@ -98,7 +98,7 @@ public sealed partial class ProductWindow : Window
         ConfigureCheckSurfaces(root);
         _hotkey = new NewNoteHotkey(WindowNative.GetWindowHandle(this), () => CreateNote());
         _tray = new TrayIcon(WindowNative.GetWindowHandle(this), ToggleTrayShell, RouteTrayCommand,
-            () => _session.HasDiscards);
+            () => _session.HasDiscards, CaptureAndSave);
         _tray.RegistrationChanged += UpdateTrayAvailability;
         _tray.MenuClosed += () => { if (_trayOpened && !_shellActive) HideShell(); };
         UpdateTrayAvailability();
@@ -426,11 +426,17 @@ public sealed partial class ProductWindow : Window
         ShowShell(fromTray: false);
     }
 
-    private bool PrepareQuit()
+    private bool CaptureAndSave()
     {
         if (_quitting) return true;
         foreach (var (id, window) in _windows) _session.Apply(id, window.Capture());
-        if (!SaveNow()) return false;
+        return SaveNow();
+    }
+
+    private bool PrepareQuit()
+    {
+        if (_quitting) return true;
+        if (!CaptureAndSave()) return false;
         _quitting = true;
         _save.Stop();
         foreach (var window in _windows.Values.ToArray()) window.Close();

@@ -17,6 +17,7 @@ internal sealed partial class TrayIcon : IDisposable
     private readonly Action _toggle;
     private readonly Action<TrayCommand> _command;
     private readonly Func<bool> _canUndo;
+    private readonly Func<bool> _saveSession;
     private IntPtr _icon;
     private bool _disposed;
     public bool Registered { get; private set; }
@@ -24,9 +25,10 @@ internal sealed partial class TrayIcon : IDisposable
     public event Action? RegistrationChanged;
     public event Action? MenuClosed;
 
-    public TrayIcon(IntPtr window, Action toggle, Action<TrayCommand> command, Func<bool> canUndo)
+    public TrayIcon(IntPtr window, Action toggle, Action<TrayCommand> command, Func<bool> canUndo, Func<bool> saveSession)
     {
         _window = window; _toggle = toggle; _command = command; _canUndo = canUndo;
+        _saveSession = saveSession;
         _queue = DispatcherQueue.GetForCurrentThread(); _callback = WindowProc;
         if (!SetWindowSubclass(window, _callback, 73, 0)) return;
         _icon = LoadTrayImage();
@@ -126,6 +128,15 @@ internal sealed partial class TrayIcon : IDisposable
 
     private IntPtr WindowProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, nuint id, nuint data)
     {
+        // Windows can end the process before queued work runs. Flush on this thread
+        // without closing windows, since another application may cancel sign-out.
+        if (message == 0x11) // WM_QUERYENDSESSION
+            return _saveSession() ? new IntPtr(1) : IntPtr.Zero;
+        if (message == 0x16) // WM_ENDSESSION
+        {
+            if (wParam != IntPtr.Zero) _saveSession();
+            return IntPtr.Zero;
+        }
         if (message == _taskbarCreated && _taskbarCreated != 0)
             _queue.TryEnqueue(Restore);
         else if (message is 0x7e or 0x1a) // display configuration / system settings changed
