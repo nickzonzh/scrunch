@@ -120,6 +120,22 @@ public sealed partial class ProductWindow
         discarded.Discard();
         await Task.Delay(700);
         var path = Path.Combine(_session.DirectoryPath, "notes.json");
+        var hwnd = WindowNative.GetWindowHandle(this);
+        string? ShutdownReason()
+        {
+            var reason = new System.Text.StringBuilder(256);
+            uint length = (uint)reason.Capacity;
+            return ShutdownBlockReasonQueryForTrayCheck(hwnd, reason, ref length) ? reason.ToString() : null;
+        }
+        void QueryFailedSave()
+        {
+            HideShell();
+            // Send only to this isolated app. This does not request Windows sign-out.
+            check(SendMessageForTrayCheck(hwnd, 0x11, IntPtr.Zero, IntPtr.Zero) == IntPtr.Zero && AppWindow.IsVisible,
+                "Session query refuses a failed save and raises the error shell");
+            check(ShutdownReason() == "Scrunch couldn't save your latest notes",
+                "Windows receives the specific unsaved-notes blocking reason");
+        }
         using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             HideShell();
@@ -152,20 +168,35 @@ public sealed partial class ProductWindow
             HideShell();
             check(!PrepareQuit() && AppWindow.IsVisible && !_quitting,
                 "Failed PrepareQuit raises the error and leaves the session running");
+            QueryFailedSave();
         }
         note.SetTestContent("Recovered edit", "mint", 300, 320);
         await Task.Delay(700);
         check(!_session.Dirty, "Background save recovers after the file is unlocked");
+        check(ShutdownReason() == null, "Successful background save clears the Windows blocking reason");
         using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             HideShell();
             note.SetTestContent("New failure after recovery", "mint", 300, 320);
             await Task.Delay(700);
             check(AppWindow.IsVisible && _session.Dirty, "A new background failure raises the shell after recovery");
+            QueryFailedSave();
+            SendMessageForTrayCheck(hwnd, 0x16, IntPtr.Zero, IntPtr.Zero);
+            check(ShutdownReason() == null && _session.Dirty && !_quitting && note.AppWindow.IsVisible,
+                "Cancelled session end clears the blocking reason without saving or closing notes");
+            QueryFailedSave();
         }
         UndoDiscard();
         check(!_session.Dirty && discarded.Record.DeletedAt == null, "Recovery saves the pending text and restores Undo");
+        check(ShutdownReason() == null, "Successful deliberate save clears the Windows blocking reason");
+        note.SetTestContent("Saved synchronously at session query", "mint", 300, 320);
+        check(SendMessageForTrayCheck(hwnd, 0x11, IntPtr.Zero, IntPtr.Zero) != IntPtr.Zero && !_session.Dirty,
+            "Successful session query saves pending edits synchronously and allows session end");
+        SendMessageForTrayCheck(hwnd, 0x16, IntPtr.Zero, IntPtr.Zero);
     }
+
+    [DllImport("user32.dll", EntryPoint = "ShutdownBlockReasonQuery", CharSet = CharSet.Unicode)]
+    private static extern bool ShutdownBlockReasonQueryForTrayCheck(IntPtr hwnd, System.Text.StringBuilder reason, ref uint length);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageW")] private static extern IntPtr SendMessageForTrayCheck(IntPtr hwnd, uint message, IntPtr w, IntPtr l);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] private static extern bool PostMessageForTrayCheck(IntPtr hwnd, uint message, IntPtr w, IntPtr l);

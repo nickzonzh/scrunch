@@ -20,6 +20,7 @@ internal sealed partial class TrayIcon : IDisposable
     private readonly Func<bool> _saveSession;
     private IntPtr _icon;
     private bool _disposed;
+    private bool _shutdownBlocked;
     public bool Registered { get; private set; }
     public bool MenuOpen { get; private set; }
     public event Action? RegistrationChanged;
@@ -130,11 +131,34 @@ internal sealed partial class TrayIcon : IDisposable
     {
         // Windows can end the process before queued work runs. Flush on this thread
         // without closing windows, since another application may cancel sign-out.
-        if (message == 0x11) // WM_QUERYENDSESSION
-            return _saveSession() ? new IntPtr(1) : IntPtr.Zero;
-        if (message == 0x16) // WM_ENDSESSION
+        if (message is 0x11 or 0x16) // WM_QUERYENDSESSION / WM_ENDSESSION
         {
-            if (wParam != IntPtr.Zero) _saveSession();
+            bool saved = true;
+            try
+            {
+                if (message == 0x11 || wParam != IntPtr.Zero) saved = _saveSession();
+            }
+            catch (Exception error)
+            {
+                ((App)Microsoft.UI.Xaml.Application.Current).LogCrash(error.ToString(), "Could not save notes at session end.");
+                saved = false;
+            }
+            if (message == 0x11)
+            {
+                if (saved) ClearShutdownBlock();
+                else
+                {
+                    if (ShutdownBlockReasonCreate(window, "Scrunch couldn't save your latest notes")) _shutdownBlocked = true;
+                    else
+                        ((App)Microsoft.UI.Xaml.Application.Current).LogCrash(
+                            new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).ToString(),
+                            "Could not set the shutdown block reason.");
+                }
+                var result = DefSubclassProc(window, message, wParam, lParam);
+                return saved ? result : IntPtr.Zero;
+            }
+            ClearShutdownBlock();
+            DefSubclassProc(window, message, wParam, lParam);
             return IntPtr.Zero;
         }
         if (message == _taskbarCreated && _taskbarCreated != 0)
@@ -175,10 +199,21 @@ internal sealed partial class TrayIcon : IDisposable
         MenuClosed?.Invoke();
     }
 
+    public void ClearShutdownBlock()
+    {
+        if (!_shutdownBlocked) return;
+        if (ShutdownBlockReasonDestroy(_window)) _shutdownBlocked = false;
+        else
+            ((App)Microsoft.UI.Xaml.Application.Current).LogCrash(
+                new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error()).ToString(),
+                "Could not clear the shutdown block reason.");
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
+        ClearShutdownBlock();
         var data = Data();
         if (Registered) Shell_NotifyIcon(2, ref data);
         Registered = false;
@@ -212,6 +247,8 @@ internal sealed partial class TrayIcon : IDisposable
     [DllImport("comctl32.dll")] private static extern bool SetWindowSubclass(IntPtr window, SubclassProc callback, nuint id, nuint data);
     [DllImport("comctl32.dll")] private static extern bool RemoveWindowSubclass(IntPtr window, SubclassProc callback, nuint id);
     [DllImport("comctl32.dll")] private static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool ShutdownBlockReasonCreate(IntPtr window, string reason);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool ShutdownBlockReasonDestroy(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr LoadImage(IntPtr instance, string name, uint type, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
     [DllImport("user32.dll")] private static extern int GetSystemMetricsForDpi(int index, uint dpi);

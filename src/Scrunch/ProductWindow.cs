@@ -430,7 +430,7 @@ public sealed partial class ProductWindow : Window
         if (error == null)
         {
             // An empty Undo also reports no error, but does not retry a failed save.
-            if (!_session.Dirty) _saveFailed = false;
+            if (!_session.Dirty) { _saveFailed = false; _tray.ClearShutdownBlock(); }
             return;
         }
         _saveFailed = true;

@@ -41,7 +41,7 @@ public partial class App : Application
         InitializeComponent();
     }
 
-    private void LogCrash(string? detail, string message)
+    internal void LogCrash(string? detail, string message)
     {
         try
         {
