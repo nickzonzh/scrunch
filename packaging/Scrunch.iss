@@ -63,7 +63,7 @@ Type: files; Name: "{app}\*.deps.json"
 Type: files; Name: "{app}\*.runtimeconfig.json"
 
 [Run]
-Filename: "{app}\Scrunch.exe"; Description: "Open Scrunch"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\Scrunch.exe"; Description: "Open Scrunch"; Flags: nowait postinstall skipifsilent
 
 [Code]
 function InitializeSetup(): Boolean;
